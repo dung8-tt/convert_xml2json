@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>XML ⇄ JSON Converter</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            margin: 16px;
+        }
+
+        textarea {
+            width: 48%;
+            height: 320px;
+            font-family: monospace;
+            font-size: 13px;
+        }
+
+        .row {
+            display: flex;
+            gap: 4%;
+        }
+
+        button {
+            margin: 8px 8px 8px 0;
+            padding: 6px 12px;
+            cursor: pointer;
+        }
+
+        h2 {
+            margin-top: 0;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>XML ⇄ JSON Converter</h2>
+
+    <div class="row">
+        <div>
+            <h3>XML</h3>
+            <textarea id="xml" placeholder="<root>...</root>"></textarea>
+        </div>
+        <div>
+            <h3>JSON</h3>
+            <textarea id="json" placeholder='{"root": {...}}'></textarea>
+        </div>
+    </div>
+
+    <button id="xmlToJsonBtn">XML → JSON</button>
+    <button id="jsonToXmlBtn">JSON → XML</button>
+
+    <script>
+        function xmlToJson(xml) {
+            const domParser = new DOMParser();
+            const xmlDoc = domParser.parseFromString(xml, "application/xml");
+            const parserError = xmlDoc.getElementsByTagName("parsererror")[0];
+            if (parserError) {
+                throw new Error("XML không hợp lệ");
+            }
+
+            function nodeToObj(node) {
+                const obj = {};
+
+                // attributes
+                if (node.attributes && node.attributes.length > 0) {
+                    obj["@attributes"] = {};
+                    for (const attr of node.attributes) {
+                        obj["@attributes"][attr.name] = attr.value;
+                    }
+                }
+
+                let textContent = "";
+
+                for (const child of node.childNodes) {
+                    if (child.nodeType === 1) { // element
+                        const childObj = nodeToObj(child);
+                        const name = child.nodeName;
+                        if (obj[name]) {
+                            if (!Array.isArray(obj[name])) {
+                                obj[name] = [obj[name]];
+                            }
+                            obj[name].push(childObj);
+                        } else {
+                            obj[name] = childObj;
+                        }
+                    } else if (child.nodeType === 3) { // text
+                        const text = child.nodeValue.trim();
+                        if (text) textContent += text;
+                    }
+                }
+
+                if (textContent && Object.keys(obj).length === 0) {
+                    return textContent;
+                }
+                if (textContent) {
+                    obj["#text"] = textContent;
+                }
+
+                return obj;
+            }
+
+            const root = xmlDoc.documentElement;
+            const result = {};
+            result[root.nodeName] = nodeToObj(root);
+            return result;
+        }
+
+        function jsonToXml(obj) {
+            function valueToXml(key, value) {
+                if (Array.isArray(value)) {
+                    return value.map(v => valueToXml(key, v)).join("");
+                } else if (typeof value === "object" && value !== null) {
+                    let attrs = "";
+                    let children = "";
+
+                    for (const k in value) {
+                        if (k === "@attributes") {
+                            const attrObj = value[k];
+                            for (const attrName in attrObj) {
+                                attrs += ` ${attrName}="${attrObj[attrName]}"`;
+                            }
+                        } else if (k === "#text") {
+                            children += value[k];
+                        } else {
+                            children += valueToXml(k, value[k]);
+                        }
+                    }
+
+                    return `<${key}${attrs}>${children}</${key}>`;
+                } else if (value === null || value === undefined) {
+                    return `<${key}/>`;
+                } else {
+                    return `<${key}>${value}</${key}>`;
+                }
+            }
+
+            let xml = "";
+            for (const key in obj) {
+                xml += valueToXml(key, obj[key]);
+            }
+            return xml;
+        }
+
+        const xmlArea = document.getElementById("xml");
+        const jsonArea = document.getElementById("json");
+
+        document.getElementById("xmlToJsonBtn").onclick = () => {
+            try {
+                const xml = xmlArea.value || "";
+                const obj = xmlToJson(xml);
+                jsonArea.value = JSON.stringify(obj, null, 2);
+            } catch (e) {
+                alert("Lỗi: " + e.message);
+            }
+        };
+
+        document.getElementById("jsonToXmlBtn").onclick = () => {
+            try {
+                const jsonText = jsonArea.value || "{}";
+                const obj = JSON.parse(jsonText);
+                const xml = jsonToXml(obj);
+                xmlArea.value = xml;
+            } catch (e) {
+                alert("JSON không hợp lệ: " + e.message);
+            }
+        };
+    </script>
+</body>
+
+</html>
